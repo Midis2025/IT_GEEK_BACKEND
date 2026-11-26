@@ -1,0 +1,11 @@
+{
+  "name": "it-geek-backend-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix it-geek-crm run dev",
+    "build": "npm --prefix it-geek-crm run build",
+    "start": "npm --prefix it-geek-crm run start",
+    "test": "npm --prefix it-geek-crm run test"
+  }
+}
