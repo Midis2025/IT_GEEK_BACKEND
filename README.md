@@ -14,28 +14,29 @@ Production-ready Customer Enquiry Management System (CRM) and Admin Dashboard fo
 ## Project Structure
 ```
 it-geek-backend/
-├── it-geek-crm/            # Next.js CRM Application
-│   ├── src/
-│   │   ├── app/            # App Router pages and API routes
-│   │   │   ├── (auth)/     # Authentication views (/login, /signup, /verify-mfa)
-│   │   │   ├── (dashboard)/# Admin Dashboard views (/enquiries, /customers, /team, etc.)
-│   │   │   └── api/        # REST endpoints (auth, public enquiries, customers, etc.)
-│   │   ├── components/     # UI Components (Sidebar, Analytics, Modals)
-│   │   ├── lib/            # Utilities (MongoDB cache, auth, rate limiting, encryption)
-│   │   ├── models/         # Mongoose Schemas (User, Customer, Enquiry, Setting, etc.)
-│   │   ├── services/       # Domain business logic (enquiries, customers, emails)
-│   │   └── validations/    # Zod schemas
-│   ├── scripts/            # Automated test suites and verification scripts
-│   └── package.json
-└── package.json            # Monorepo / workspace launcher
+├── src/
+│   ├── app/            # App Router pages and API routes
+│   │   ├── (auth)/     # Authentication views (/login, /signup, /verify-mfa)
+│   │   ├── (dashboard)/# Admin Dashboard views (/enquiries, /customers, /team, etc.)
+│   │   └── api/        # REST endpoints (auth, public enquiries, customers, etc.)
+│   ├── components/     # UI Components (Sidebar, Analytics, Modals)
+│   ├── lib/            # Utilities (MongoDB cache, auth, rate limiting, encryption)
+│   ├── models/         # Mongoose Schemas (User, Customer, Enquiry, Setting, etc.)
+│   ├── services/       # Domain business logic (enquiries, customers, emails)
+│   └── validations/    # Zod schemas
+├── scripts/            # Automated test suites and verification scripts
+├── next.config.ts      # Next.js configuration
+├── tailwind.config.ts  # Tailwind CSS configuration
+├── tsconfig.json       # TypeScript configuration
+└── package.json        # Project manifest & scripts
 ```
 
 ## Getting Started
 
 ### 1. Environment Configuration
-Copy `.env.example` in `it-geek-crm` to `.env.local`:
+Copy `.env.example` to `.env.local`:
 ```bash
-cp it-geek-crm/.env.example it-geek-crm/.env.local
+cp .env.example .env.local
 ```
 Fill in your credentials:
 - `MONGODB_URI`: MongoDB Atlas connection string
@@ -45,7 +46,7 @@ Fill in your credentials:
 
 ### 2. Install Dependencies
 ```bash
-npm install --prefix it-geek-crm
+npm install
 ```
 
 ### 3. Run Development Server
