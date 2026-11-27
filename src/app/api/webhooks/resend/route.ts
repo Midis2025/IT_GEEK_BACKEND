@@ -1,84 +1,132 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
-import { EmailLog } from "@/models/EmailLog";
-import { EmailOutbox } from "@/models/EmailOutbox";
-import crypto from "crypto";
+import { WebhookEvent } from "@/models/WebhookEvent";
+import { applyWebhookEventToEmailLog } from "@/services/email.service";
+import { verifyResendWebhook, WebhookVerificationError } from "@/lib/resend/webhook";
+import { ResendWebhookPayload } from "@/lib/resend/email-types";
 
 /**
- * Resend Webhook Handler:
- * Verifies webhook signature, prevents duplicate events, and updates email delivery states
+ * Resend Webhook Handler (POST /api/webhooks/resend)
+ * - Verifies Svix HMAC-SHA256 signature using RESEND_WEBHOOK_SECRET
+ * - Prevents duplicate events through durable WebhookEvent idempotency
+ * - Updates EmailLog, EmailOutbox, and Customer suppression states
  */
 export async function POST(req: NextRequest) {
+  let rawBody = "";
+
   try {
-    const rawBody = await req.text();
+    rawBody = await req.text();
+
     const svixId = req.headers.get("svix-id");
     const svixTimestamp = req.headers.get("svix-timestamp");
     const svixSignature = req.headers.get("svix-signature");
 
     const webhookSecret = process.env.RESEND_WEBHOOK_SECRET;
 
-    // Verify signature if secret configured and headers present
-    if (webhookSecret && !webhookSecret.startsWith("whsec_test") && svixSignature && svixId && svixTimestamp) {
-      const secretKey = webhookSecret.startsWith("whsec_")
-        ? Buffer.from(webhookSecret.replace("whsec_", ""), "base64")
-        : Buffer.from(webhookSecret);
-
-      const signedPayload = `${svixId}.${svixTimestamp}.${rawBody}`;
-      const expectedSignature = crypto
-        .createHmac("sha256", secretKey)
-        .update(signedPayload)
-        .digest("base64");
-
-      const signatures = svixSignature.split(" ").map((s) => s.replace("v1,", ""));
-      const isValid = signatures.some((s) => s === expectedSignature);
-
-      if (!isValid) {
-        console.warn("[Resend Webhook] Signature verification failed!");
-        return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-      }
+    if (!webhookSecret) {
+      console.error("[Resend Webhook Error]: RESEND_WEBHOOK_SECRET is not configured on the server");
+      return NextResponse.json(
+        { error: "Webhook signing secret is not configured" },
+        { status: 500 }
+      );
     }
 
-    const payload = JSON.parse(rawBody);
-    const { type, data } = payload;
-
-    if (!data?.email_id) {
-      return NextResponse.json({ message: "No email_id in event, ignored" }, { status: 200 });
+    // 1. Mandatory Signature Verification
+    let event: ResendWebhookPayload;
+    try {
+      event = verifyResendWebhook({
+        payload: rawBody,
+        headers: {
+          id: svixId,
+          timestamp: svixTimestamp,
+          signature: svixSignature,
+        },
+        secret: webhookSecret,
+      });
+    } catch (verifyErr: any) {
+      console.warn("[Resend Webhook] Signature verification failed:", verifyErr.message);
+      return NextResponse.json(
+        { error: verifyErr.message || "Invalid webhook signature" },
+        { status: 401 }
+      );
     }
 
     await connectToDatabase();
 
-    const resendEmailId = data.email_id;
-    let statusMapped: "sent" | "delivered" | "failed" | "bounced" = "sent";
+    const eventId = svixId || `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const eventType = event.type;
+    const resendEmailId = event.data?.email_id;
 
-    if (type === "email.delivered") {
-      statusMapped = "delivered";
-    } else if (type === "email.bounced") {
-      statusMapped = "bounced";
-    } else if (type === "email.complained" || type === "email.delivery_delayed") {
-      statusMapped = "failed";
-    }
+    // 2. Durable Idempotency Check
+    const existingEvent = await WebhookEvent.findOne({
+      provider: "resend",
+      eventId,
+    });
 
-    // Update EmailLog
-    const emailLog = await EmailLog.findOne({ resendEmailId });
-    if (emailLog) {
-      emailLog.status = statusMapped;
-      emailLog.events.push({
-        event: type,
-        timestamp: new Date(),
-        payload: data,
+    if (existingEvent && existingEvent.processingStatus === "processed") {
+      // Event already processed: return 200 immediately without reprocessing
+      return NextResponse.json({
+        success: true,
+        message: "Duplicate event already processed",
+        eventId,
       });
-      await emailLog.save();
     }
 
-    // Update EmailOutbox if matching
-    await EmailOutbox.updateMany(
-      { resendEmailId },
-      { $set: { status: statusMapped } }
-    );
+    // Record or update event in processing state
+    let eventRecord = existingEvent;
+    if (!eventRecord) {
+      try {
+        eventRecord = await WebhookEvent.create({
+          provider: "resend",
+          eventId,
+          eventType,
+          resendEmailId,
+          receivedAt: new Date(),
+          processingStatus: "processed",
+          payload: event,
+        });
+      } catch (err: any) {
+        // Handle concurrent duplicate insertion
+        if (err.code === 11000) {
+          return NextResponse.json({
+            success: true,
+            message: "Duplicate event handled concurrently",
+            eventId,
+          });
+        }
+        throw err;
+      }
+    }
 
-    return NextResponse.json({ success: true, event: type, resendEmailId });
+    // 3. Process Event and update EmailLog & Customer suppression
+    try {
+      const result = await applyWebhookEventToEmailLog(event);
+
+      if (eventRecord) {
+        eventRecord.processingStatus = "processed";
+        await eventRecord.save();
+      }
+
+      return NextResponse.json({
+        success: true,
+        eventId,
+        type: eventType,
+        resendEmailId,
+        status: result.status,
+      });
+    } catch (procErr: any) {
+      if (eventRecord) {
+        eventRecord.processingStatus = "failed";
+        eventRecord.processingError = procErr.message || String(procErr);
+        await eventRecord.save();
+      }
+      throw procErr;
+    }
   } catch (err: any) {
-    console.error("[Resend Webhook Error]:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("[Resend Webhook Internal Error]:", err);
+    return NextResponse.json(
+      { error: "Webhook processing failed" },
+      { status: 500 }
+    );
   }
 }

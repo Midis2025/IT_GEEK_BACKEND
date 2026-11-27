@@ -8,16 +8,26 @@ const ALLOWED_ORIGINS = [
   process.env.NEXT_PUBLIC_WEBSITE_URL,
   "http://localhost:3000",
   "http://127.0.0.1:3000",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001",
   "https://itgeek.com.au",
   "https://www.itgeek.com.au",
 ].filter(Boolean) as string[];
 
+function isOriginAllowed(origin: string): boolean {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.some((allowed) => allowed === origin || allowed === "*")) return true;
+  // Allow any localhost / 127.0.0.1 development port
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+  return false;
+}
+
 function getCorsHeaders(req: NextRequest) {
   const origin = req.headers.get("origin") || "";
-  const isAllowed = ALLOWED_ORIGINS.some((allowed) => allowed === origin || allowed === "*");
+  const allowed = isOriginAllowed(origin);
 
   return {
-    "Access-Control-Allow-Origin": isAllowed ? origin : ALLOWED_ORIGINS[0] || "*",
+    "Access-Control-Allow-Origin": allowed ? origin : ALLOWED_ORIGINS[0] || "*",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Idempotency-Key, Authorization",
     "Access-Control-Max-Age": "86400",

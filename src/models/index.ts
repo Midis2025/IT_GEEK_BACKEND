@@ -6,6 +6,7 @@ export * from "./Activity";
 export * from "./Followup";
 export * from "./EmailOutbox";
 export * from "./EmailLog";
+export * from "./WebhookEvent";
 export * from "./Invitation";
 export * from "./Session";
 export * from "./Setting";

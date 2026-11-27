@@ -6,9 +6,11 @@ import { Activity } from "../models/Activity";
 import { EmailOutbox } from "../models/EmailOutbox";
 import { PublicEnquirySubmissionInput } from "../validations/enquiry.validation";
 import {
-  getCustomerConfirmationEmailHtml,
-  getAdminNotificationEmailHtml,
+  renderCustomerConfirmationEmail,
+  renderAdminNotificationEmail,
 } from "./email-templates";
+import { getAdminNotificationEmail } from "../lib/resend/client";
+import { processEmailOutbox } from "./email.service";
 
 export interface CreateEnquiryResult {
   enquiry: IEnquiry;
@@ -155,17 +157,32 @@ export async function processPublicEnquiry(
   // 6. Queue Outbox Emails (Customer Confirmation & Admin Notification)
   try {
     const crmBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3001";
-    const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || "support@itgeek.com.au";
+    const adminEmail = getAdminNotificationEmail();
+
+    // Render templates with HTML escaping & plain text
+    const customerEmailContent = renderCustomerConfirmationEmail({
+      customerName: input.name,
+      enquiryId,
+      serviceCategory: input.serviceCategory,
+      issueDescription: input.issueDescription,
+    });
+
+    const adminEmailContent = renderAdminNotificationEmail({
+      customerName: input.name,
+      email: normalizedEmail,
+      phone: input.phone,
+      serviceCategory: input.serviceCategory,
+      issueDescription: input.issueDescription,
+      enquiryId,
+      crmLink: `${crmBaseUrl}/enquiries/${enquiry._id}`,
+    });
 
     // Customer confirmation
     await EmailOutbox.create({
       recipient: normalizedEmail,
       subject: `We have received your enquiry [${enquiryId}] - IT Geek`,
-      html: getCustomerConfirmationEmailHtml({
-        customerName: input.name,
-        enquiryId,
-        serviceCategory: input.serviceCategory,
-      }),
+      html: customerEmailContent.html,
+      text: customerEmailContent.text,
       type: "customer_confirmation",
       enquiryId: enquiry._id,
       customerId: customer._id,
@@ -177,20 +194,18 @@ export async function processPublicEnquiry(
     await EmailOutbox.create({
       recipient: adminEmail,
       subject: `[New Enquiry] ${enquiryId}: ${input.serviceCategory} - ${input.name}`,
-      html: getAdminNotificationEmailHtml({
-        customerName: input.name,
-        email: normalizedEmail,
-        phone: input.phone,
-        serviceCategory: input.serviceCategory,
-        issueDescription: input.issueDescription,
-        enquiryId,
-        crmLink: `${crmBaseUrl}/enquiries/${enquiry._id}`,
-      }),
+      html: adminEmailContent.html,
+      text: adminEmailContent.text,
       type: "admin_notification",
       enquiryId: enquiry._id,
       customerId: customer._id,
       status: "queued",
       idempotencyKey: `admin_notify_${enquiryId}`,
+    });
+
+    // Asynchronous non-blocking flush of outbox
+    processEmailOutbox(2).catch((err) => {
+      console.warn("[Enquiry Service] Non-blocking outbox process notice:", err.message);
     });
   } catch (err) {
     console.error("[Enquiry Service] Warning: Failed to queue email outbox (enquiry was safely saved):", err);

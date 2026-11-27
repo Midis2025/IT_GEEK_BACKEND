@@ -1,11 +1,32 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Mail, Search, RefreshCw, Send, AlertTriangle, CheckCircle2, Clock, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Mail,
+  Search,
+  RefreshCw,
+  Send,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  MousePointer,
+  AlertOctagon,
+} from "lucide-react";
 
 export default function EmailHistoryPage() {
   const [logs, setLogs] = useState<any[]>([]);
   const [queuedOutbox, setQueuedOutbox] = useState<any[]>([]);
+  const [stats, setStats] = useState<Record<string, number>>({
+    sent: 0,
+    delivered: 0,
+    bounced: 0,
+    complained: 0,
+    failed: 0,
+    delivery_delayed: 0,
+  });
   const [pagination, setPagination] = useState({ page: 1, limit: 15, total: 0, totalPages: 1 });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -27,6 +48,7 @@ export default function EmailHistoryPage() {
       if (data.success) {
         setLogs(data.logs);
         setQueuedOutbox(data.queuedOutbox || []);
+        if (data.stats) setStats(data.stats);
         setPagination(data.pagination);
       }
     } catch (e) {
@@ -39,6 +61,11 @@ export default function EmailHistoryPage() {
   useEffect(() => {
     fetchLogs(1);
   }, [statusFilter]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    fetchLogs(1);
+  };
 
   const handleRetry = async (outboxId: string) => {
     setRetryingId(outboxId);
@@ -73,7 +100,7 @@ export default function EmailHistoryPage() {
             Email Delivery History
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Resend transactional delivery logs, outbox queue state, and failure recovery
+            Resend transactional delivery logs, webhook events, and failure recovery
           </p>
         </div>
 
@@ -92,6 +119,34 @@ export default function EmailHistoryPage() {
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
+        </div>
+      </div>
+
+      {/* Metrics Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-2xs">
+          <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Sent</div>
+          <div className="text-xl font-extrabold text-[#0A192F] mt-1">{stats.sent || 0}</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-2xs">
+          <div className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">Delivered</div>
+          <div className="text-xl font-extrabold text-emerald-700 mt-1">{stats.delivered || 0}</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-2xs">
+          <div className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">Delayed</div>
+          <div className="text-xl font-extrabold text-amber-700 mt-1">{stats.delivery_delayed || 0}</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-2xs">
+          <div className="text-[11px] font-bold text-red-600 uppercase tracking-wider">Bounced</div>
+          <div className="text-xl font-extrabold text-red-700 mt-1">{stats.bounced || 0}</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-2xs">
+          <div className="text-[11px] font-bold text-rose-600 uppercase tracking-wider">Complained</div>
+          <div className="text-xl font-extrabold text-rose-700 mt-1">{stats.complained || 0}</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-2xs">
+          <div className="text-[11px] font-bold text-gray-600 uppercase tracking-wider">Failed</div>
+          <div className="text-xl font-extrabold text-gray-700 mt-1">{stats.failed || 0}</div>
         </div>
       </div>
 
@@ -116,7 +171,7 @@ export default function EmailHistoryPage() {
                   <span className="text-gray-600">{item.subject}</span>
                   <div className="text-[10px] text-gray-400 mt-0.5">
                     Type: {item.type} | Attempts: {item.attempts}/{item.maxAttempts}{" "}
-                    {item.failureReason && <span className="text-red-600">({item.failureReason})</span>}
+                    {item.failureReason && <span className="text-red-600 font-semibold">({item.failureReason})</span>}
                   </div>
                 </div>
 
@@ -133,6 +188,36 @@ export default function EmailHistoryPage() {
         </div>
       )}
 
+      {/* Search & Filter Toolbar */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#E2E8F0]">
+        <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Search recipient, subject, ID..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 text-xs bg-gray-50 border border-[#E2E8F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
+          />
+        </form>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
+          {["all", "sent", "delivered", "delivery_delayed", "bounced", "complained", "failed"].map((st) => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all ${
+                statusFilter === st
+                  ? "bg-[#0066FF] text-white shadow-2xs"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              {st.replace("_", " ")}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Email Logs Table */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -142,9 +227,10 @@ export default function EmailHistoryPage() {
                 <th className="py-3.5 px-4">Recipient</th>
                 <th className="py-3.5 px-4">Subject</th>
                 <th className="py-3.5 px-4">Type</th>
-                <th className="py-3.5 px-4">Related Enquiry</th>
-                <th className="py-3.5 px-4">Sent Date</th>
+                <th className="py-3.5 px-4">Related Enquiry / Customer</th>
                 <th className="py-3.5 px-4">Delivery Status</th>
+                <th className="py-3.5 px-4">Engagement</th>
+                <th className="py-3.5 px-4">Sent Date</th>
                 <th className="py-3.5 px-4">Resend ID</th>
               </tr>
             </thead>
@@ -152,11 +238,23 @@ export default function EmailHistoryPage() {
               {logs.length > 0 ? (
                 logs.map((log) => (
                   <tr key={log._id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="py-3.5 px-4 font-mono text-[11px] font-bold text-[#0A192F]">
-                      {log.recipient}
+                    <td className="py-3.5 px-4">
+                      <div className="font-mono text-[11px] font-bold text-[#0A192F]">
+                        {log.recipient}
+                      </div>
+                      {log.customerRef && (
+                        <div className="text-[10px] text-gray-500">{log.customerRef.name}</div>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4 font-medium text-gray-800 max-w-xs truncate">
-                      {log.subject}
+                    <td className="py-3.5 px-4 max-w-xs">
+                      <div className="font-medium text-gray-800 truncate" title={log.subject}>
+                        {log.subject}
+                      </div>
+                      {log.errorMessage && (
+                        <div className="text-[10px] text-red-600 font-medium truncate mt-0.5">
+                          {log.errorMessage}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[10px] font-semibold">
@@ -175,14 +273,6 @@ export default function EmailHistoryPage() {
                         <span className="text-gray-300">—</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-gray-500">
-                      {new Date(log.createdAt).toLocaleString([], {
-                        month: "short",
-                        day: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </td>
                     <td className="py-3.5 px-4">
                       <span
                         className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase ${
@@ -190,13 +280,40 @@ export default function EmailHistoryPage() {
                             ? "bg-emerald-100 text-emerald-800"
                             : log.status === "sent"
                             ? "bg-blue-100 text-blue-800"
-                            : log.status === "failed" || log.status === "bounced"
+                            : log.status === "bounced" || log.status === "complained" || log.status === "failed"
                             ? "bg-red-100 text-red-800"
+                            : log.status === "delivery_delayed"
+                            ? "bg-amber-100 text-amber-800"
                             : "bg-gray-100 text-gray-800"
                         }`}
                       >
-                        {log.status}
+                        {log.status.replace("_", " ")}
                       </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-2">
+                        {log.openedAt ? (
+                          <span className="flex items-center gap-1 text-[10px] text-blue-600 font-semibold" title={`Opened: ${new Date(log.openedAt).toLocaleTimeString()}`}>
+                            <Eye className="w-3.5 h-3.5" /> Opened
+                          </span>
+                        ) : null}
+                        {log.clickedAt ? (
+                          <span className="flex items-center gap-1 text-[10px] text-emerald-600 font-semibold" title={`Clicked: ${new Date(log.clickedAt).toLocaleTimeString()}`}>
+                            <MousePointer className="w-3 h-3" /> Clicked
+                          </span>
+                        ) : null}
+                        {!log.openedAt && !log.clickedAt && (
+                          <span className="text-gray-300 text-[10px]">—</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-gray-500 whitespace-nowrap">
+                      {new Date(log.createdAt).toLocaleString([], {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-[10px] text-gray-400 select-all">
                       {log.resendEmailId}
@@ -205,8 +322,8 @@ export default function EmailHistoryPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-gray-400">
-                    {loading ? "Loading email logs..." : "No email delivery history found."}
+                  <td colSpan={8} className="py-12 text-center text-gray-400">
+                    {loading ? "Loading email delivery logs..." : "No email delivery history found."}
                   </td>
                 </tr>
               )}

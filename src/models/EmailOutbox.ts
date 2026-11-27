@@ -1,21 +1,17 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
+import { EmailDeliveryStatus, EmailType } from "../lib/resend/email-types";
 
 export interface IEmailOutbox extends Document {
   _id: mongoose.Types.ObjectId;
   recipient: string;
+  from?: string;
   subject: string;
   html: string;
   text?: string;
-  type:
-    | "customer_confirmation"
-    | "admin_notification"
-    | "employee_invitation"
-    | "password_reset"
-    | "followup_reminder"
-    | "custom_email";
+  type: EmailType;
   enquiryId?: mongoose.Types.ObjectId;
   customerId?: mongoose.Types.ObjectId;
-  status: "queued" | "processing" | "sent" | "delivered" | "failed" | "bounced";
+  status: EmailDeliveryStatus;
   attempts: number;
   maxAttempts: number;
   nextAttemptAt: Date;
@@ -23,6 +19,7 @@ export interface IEmailOutbox extends Document {
   resendEmailId?: string;
   failureReason?: string;
   idempotencyKey: string;
+  metadata?: Record<string, any>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,6 +27,7 @@ export interface IEmailOutbox extends Document {
 const EmailOutboxSchema = new Schema<IEmailOutbox>(
   {
     recipient: { type: String, required: true, lowercase: true, trim: true },
+    from: { type: String, required: false },
     subject: { type: String, required: true },
     html: { type: String, required: true },
     text: { type: String, required: false },
@@ -38,19 +36,29 @@ const EmailOutboxSchema = new Schema<IEmailOutbox>(
       enum: [
         "customer_confirmation",
         "admin_notification",
-        "employee_invitation",
-        "password_reset",
+        "enquiry_status_update",
         "followup_reminder",
+        "employee_invitation",
         "custom_email",
       ],
       required: true,
       index: true,
     },
     enquiryId: { type: Schema.Types.ObjectId, ref: "Enquiry", required: false, index: true },
-    customerId: { type: Schema.Types.ObjectId, ref: "Customer", required: false },
+    customerId: { type: Schema.Types.ObjectId, ref: "Customer", required: false, index: true },
     status: {
       type: String,
-      enum: ["queued", "processing", "sent", "delivered", "failed", "bounced"],
+      enum: [
+        "queued",
+        "processing",
+        "sent",
+        "delivered",
+        "delivery_delayed",
+        "bounced",
+        "complained",
+        "failed",
+        "suppressed",
+      ],
       default: "queued",
       index: true,
     },
@@ -61,6 +69,7 @@ const EmailOutboxSchema = new Schema<IEmailOutbox>(
     resendEmailId: { type: String, required: false, index: true },
     failureReason: { type: String, required: false },
     idempotencyKey: { type: String, required: true, unique: true, index: true },
+    metadata: { type: Schema.Types.Mixed, required: false },
   },
   { timestamps: true }
 );

@@ -11,6 +11,12 @@ export interface ICustomer extends Document {
   totalEnquiries: number;
   customerNotes?: string;
   tags: string[];
+
+  // Email delivery & suppression flags
+  emailStatus?: "active" | "bounced" | "complained" | "suppressed";
+  emailStatusReason?: string;
+  emailStatusUpdatedAt?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,6 +37,15 @@ const CustomerSchema = new Schema<ICustomer>(
     totalEnquiries: { type: Number, default: 1 },
     customerNotes: { type: String, required: false },
     tags: { type: [String], default: [] },
+
+    emailStatus: {
+      type: String,
+      enum: ["active", "bounced", "complained", "suppressed"],
+      default: "active",
+      index: true,
+    },
+    emailStatusReason: { type: String, required: false },
+    emailStatusUpdatedAt: { type: Date, required: false },
   },
   { timestamps: true }
 );

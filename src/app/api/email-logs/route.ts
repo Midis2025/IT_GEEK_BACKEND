@@ -16,6 +16,8 @@ export async function GET(req: NextRequest) {
 
     const search = searchParams.get("search")?.trim();
     const status = searchParams.get("status")?.trim();
+    const enquiryId = searchParams.get("enquiryId")?.trim();
+    const customerId = searchParams.get("customerId")?.trim();
 
     const query: Record<string, any> = {};
 
@@ -32,24 +34,49 @@ export async function GET(req: NextRequest) {
       query.status = status;
     }
 
-    const [logs, total, queuedOutbox] = await Promise.all([
+    if (enquiryId) {
+      query.$or = [{ enquiryRef: enquiryId }, { enquiryId }];
+    }
+
+    if (customerId) {
+      query.$or = [{ customerRef: customerId }, { customerId }];
+    }
+
+    const [logs, total, queuedOutbox, statusCounts] = await Promise.all([
       EmailLog.find(query)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .populate("enquiryRef", "enquiryId serviceCategory customerName")
+        .populate("customerRef", "name email phone emailStatus")
         .lean(),
       EmailLog.countDocuments(query),
       EmailOutbox.find({ status: { $in: ["queued", "processing", "failed"] } })
         .sort({ createdAt: -1 })
         .limit(20)
         .lean(),
+      EmailLog.aggregate([
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
     ]);
+
+    const stats: Record<string, number> = {
+      sent: 0,
+      delivered: 0,
+      bounced: 0,
+      complained: 0,
+      failed: 0,
+      delivery_delayed: 0,
+    };
+    statusCounts.forEach((s) => {
+      if (s._id) stats[s._id] = s.count;
+    });
 
     return NextResponse.json({
       success: true,
       logs,
       queuedOutbox,
+      stats,
       pagination: {
         page,
         limit,

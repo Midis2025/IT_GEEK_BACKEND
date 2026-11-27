@@ -1,6 +1,7 @@
 import { Customer, ICustomer } from "../models/Customer";
 import { Enquiry } from "../models/Enquiry";
 import { Activity } from "../models/Activity";
+import { EmailLog } from "../models/EmailLog";
 import { connectToDatabase } from "../lib/mongodb";
 import mongoose from "mongoose";
 
@@ -47,9 +48,19 @@ export async function getCustomerDetail(customerId: string) {
   const customer = await Customer.findById(customerId).lean();
   if (!customer) return null;
 
-  const [enquiries, activities] = await Promise.all([
+  const [enquiries, activities, emailLogs] = await Promise.all([
     Enquiry.find({ customer: customer._id }).sort({ createdAt: -1 }).lean(),
     Activity.find({ customer: customer._id }).sort({ timestamp: -1 }).limit(20).lean(),
+    EmailLog.find({
+      $or: [
+        { customerRef: customer._id },
+        { customerId: customer._id },
+        { recipient: customer.normalizedEmail },
+      ],
+    })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean(),
   ]);
 
   const openEnquiries = enquiries.filter(
@@ -65,6 +76,7 @@ export async function getCustomerDetail(customerId: string) {
     resolvedEnquiries,
     allEnquiries: enquiries,
     activities,
+    emailLogs,
   };
 }
 
