@@ -3,6 +3,8 @@ import { requireAuth } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/mongodb";
 import { EmailLog } from "@/models/EmailLog";
 import { EmailOutbox } from "@/models/EmailOutbox";
+import { Enquiry } from "@/models/Enquiry";
+import { Customer } from "@/models/Customer";
 
 export async function GET(req: NextRequest) {
   try {
@@ -87,7 +89,7 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     const status = err.message?.startsWith("FORBIDDEN")
       ? 403
-      : err.message?.startsWith("UNAUTHORIZED")
+      : err.message?.startsWith("UNAUTHORIZED") || err.message?.startsWith("MFA_REQUIRED")
       ? 401
       : 500;
     return NextResponse.json({ error: err.message }, { status });

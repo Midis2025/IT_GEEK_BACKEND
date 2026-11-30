@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { RecentEmailActivity } from "@/components/RecentEmailActivity";
 import {
   Inbox,
   AlertCircle,
@@ -380,6 +381,9 @@ export default function DashboardOverviewPage() {
           </div>
         </div>
       </div>
+
+      {/* Recent Email Activity Section */}
+      <RecentEmailActivity limit={15} />
     </div>
   );
 }

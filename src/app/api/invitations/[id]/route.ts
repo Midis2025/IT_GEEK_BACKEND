@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/mongodb";
 import { Invitation } from "@/models/Invitation";
+import mongoose from "mongoose";
 
 export async function DELETE(
   req: NextRequest,
@@ -11,6 +12,10 @@ export async function DELETE(
     await requireAuth("users.invite");
     await connectToDatabase();
     const { id } = await params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return NextResponse.json({ error: "Invalid invitation ID format" }, { status: 400 });
+    }
 
     const invitation = await Invitation.findById(id);
     if (!invitation) {
@@ -27,7 +32,7 @@ export async function DELETE(
   } catch (err: any) {
     const status = err.message?.startsWith("FORBIDDEN")
       ? 403
-      : err.message?.startsWith("UNAUTHORIZED")
+      : err.message?.startsWith("UNAUTHORIZED") || err.message?.startsWith("MFA_REQUIRED")
       ? 401
       : 500;
     return NextResponse.json({ error: err.message }, { status });

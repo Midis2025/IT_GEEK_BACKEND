@@ -27,12 +27,14 @@ export function userHasPermission(
 }
 
 /**
- * Get the currently authenticated user from session cookie
+ * Get the currently authenticated user from session cookie or explicit token
  */
-export async function getAuthenticatedUser(): Promise<AuthenticatedUserContext | null> {
+export async function getAuthenticatedUser(
+  tokenOverride?: string
+): Promise<AuthenticatedUserContext | null> {
   await connectToDatabase();
 
-  const sessionCtx = await getCurrentSession();
+  const sessionCtx = await getCurrentSession(tokenOverride);
   if (!sessionCtx) return null;
 
   const user = await User.findById(sessionCtx.session.userId);
@@ -53,20 +55,23 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUserContext |
 }
 
 /**
- * Enforces authentication and permissions for server actions and API route handlers
+ * Enforces authentication, universal MFA verification, and permissions
+ * for server actions and API route handlers
  */
 export async function requireAuth(
-  requiredPermission?: Permission
+  requiredPermission?: Permission,
+  tokenOverride?: string
 ): Promise<AuthenticatedUserContext> {
-  const auth = await getAuthenticatedUser();
+  const auth = await getAuthenticatedUser(tokenOverride);
 
   if (!auth) {
     throw new Error("UNAUTHORIZED: Authentication session required");
   }
 
-  // Superadmin must have verified MFA to access protected dashboard routes
-  if (auth.user.role === "Superadmin" && !auth.mfaVerified) {
-    throw new Error("MFA_REQUIRED: Multi-factor authentication verification is required for Superadmin");
+  // Universal MFA Enforcement: Mandatory for Superadmin OR any user who has MFA enabled
+  const requiresMfa = auth.user.role === "Superadmin" || auth.user.mfaEnabled === true;
+  if (requiresMfa && !auth.mfaVerified) {
+    throw new Error("MFA_REQUIRED: Multi-factor authentication verification is required");
   }
 
   if (requiredPermission) {

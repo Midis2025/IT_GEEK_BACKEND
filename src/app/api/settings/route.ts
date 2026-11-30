@@ -17,7 +17,7 @@ export async function GET() {
   } catch (err: any) {
     const status = err.message?.startsWith("FORBIDDEN")
       ? 403
-      : err.message?.startsWith("UNAUTHORIZED")
+      : err.message?.startsWith("UNAUTHORIZED") || err.message?.startsWith("MFA_REQUIRED")
       ? 401
       : 500;
     return NextResponse.json({ error: err.message }, { status });
@@ -56,7 +56,7 @@ export async function PATCH(req: NextRequest) {
   } catch (err: any) {
     const status = err.message?.startsWith("FORBIDDEN")
       ? 403
-      : err.message?.startsWith("UNAUTHORIZED")
+      : err.message?.startsWith("UNAUTHORIZED") || err.message?.startsWith("MFA_REQUIRED")
       ? 401
       : 500;
     return NextResponse.json({ error: err.message }, { status });

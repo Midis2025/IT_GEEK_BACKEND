@@ -38,28 +38,39 @@ export async function createSession(
     lastActivityAt: new Date(),
   });
 
-  const cookieStore = await cookies();
-  cookieStore.set({
-    name: SESSION_COOKIE_NAME,
-    value: token,
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    expires: expiresAt,
-  });
+  try {
+    const cookieStore = await cookies();
+    cookieStore.set({
+      name: SESSION_COOKIE_NAME,
+      value: token,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      expires: expiresAt,
+    });
+  } catch {
+    // Non-request scope (e.g. testing or CLI context)
+  }
 
   return token;
 }
 
 /**
- * Validates the current session from request cookies
+ * Validates the current session from request cookies or optional explicit token
  */
-export async function getCurrentSession(): Promise<SessionContext | null> {
+export async function getCurrentSession(tokenOverride?: string): Promise<SessionContext | null> {
   await connectToDatabase();
 
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  let token = tokenOverride;
+  if (!token) {
+    try {
+      const cookieStore = await cookies();
+      token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    } catch {
+      return null;
+    }
+  }
 
   if (!token) {
     return null;

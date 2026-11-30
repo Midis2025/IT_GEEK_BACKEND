@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { EmailDetailModal, EmailLogItem } from "@/components/EmailDetailModal";
 import {
   Mail,
   Search,
@@ -32,6 +33,7 @@ export default function EmailHistoryPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [selectedEmail, setSelectedEmail] = useState<EmailLogItem | null>(null);
 
   const fetchLogs = async (page = 1) => {
     setLoading(true);
@@ -237,7 +239,12 @@ export default function EmailHistoryPage() {
             <tbody className="divide-y divide-[#E2E8F0]">
               {logs.length > 0 ? (
                 logs.map((log) => (
-                  <tr key={log._id} className="hover:bg-blue-50/30 transition-colors">
+                  <tr
+                    key={log._id}
+                    onClick={() => setSelectedEmail(log)}
+                    className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
+                    title="Click to view full delivery details"
+                  >
                     <td className="py-3.5 px-4">
                       <div className="font-mono text-[11px] font-bold text-[#0A192F]">
                         {log.recipient}
@@ -357,6 +364,9 @@ export default function EmailHistoryPage() {
           </div>
         </div>
       </div>
+
+      {/* Email Detail View Modal */}
+      <EmailDetailModal email={selectedEmail} onClose={() => setSelectedEmail(null)} />
     </div>
   );
 }

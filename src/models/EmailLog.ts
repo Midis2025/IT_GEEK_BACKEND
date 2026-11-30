@@ -1,5 +1,7 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 import { EmailDeliveryStatus } from "../lib/resend/email-types";
+import "./Enquiry";
+import "./Customer";
 
 export interface IEmailLogEvent {
   event: string;

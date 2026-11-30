@@ -31,7 +31,8 @@ export default function DashboardLayout({
         }
         const data = await res.json();
         if (data.authenticated && data.user) {
-          if (data.user.role === "Superadmin" && !data.user.mfaVerified) {
+          const requiresMfa = data.user.role === "Superadmin" || data.user.mfaEnabled;
+          if (requiresMfa && !data.user.mfaVerified) {
             router.replace("/verify-mfa");
             return;
           }

@@ -35,7 +35,8 @@ export async function GET(req: NextRequest) {
       role: invitation.role,
     });
   } catch (err: any) {
-    return NextResponse.json({ valid: false, error: err.message }, { status: 500 });
+    console.error("[Verify Invitation Error]:", err);
+    return NextResponse.json({ valid: false, error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -56,11 +57,21 @@ export async function POST(req: NextRequest) {
     const { token, name, password } = parsed.data;
     const tokenHash = hashToken(token);
 
-    const invitation = await Invitation.findOne({
-      tokenHash,
-      status: "pending",
-      expiresAt: { $gt: new Date() },
-    });
+    // Atomically claim the pending invitation to guarantee single-use and prevent concurrent acceptance races
+    const invitation = await Invitation.findOneAndUpdate(
+      {
+        tokenHash,
+        status: "pending",
+        expiresAt: { $gt: new Date() },
+      },
+      {
+        $set: {
+          status: "accepted",
+          acceptedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
 
     if (!invitation) {
       return NextResponse.json(
@@ -73,20 +84,31 @@ export async function POST(req: NextRequest) {
     const passwordHash = await hashPassword(password);
 
     // Create active user
-    const newUser = await User.create({
-      name,
-      email: invitation.email,
-      passwordHash,
-      role: invitation.role,
-      customPermissions: invitation.permissions || [],
-      isActive: true,
-      invitedBy: invitation.invitedBy,
-    });
-
-    // Mark invitation accepted
-    invitation.status = "accepted";
-    invitation.acceptedAt = new Date();
-    await invitation.save();
+    let newUser;
+    try {
+      newUser = await User.create({
+        name,
+        email: invitation.email,
+        passwordHash,
+        role: invitation.role,
+        customPermissions: invitation.permissions || [],
+        isActive: true,
+        invitedBy: invitation.invitedBy,
+      });
+    } catch (createErr: any) {
+      // Revert invitation status if user creation fails
+      await Invitation.updateOne(
+        { _id: invitation._id },
+        { $set: { status: "pending", acceptedAt: undefined } }
+      );
+      if (createErr.code === 11000) {
+        return NextResponse.json(
+          { error: "An account with this email address already exists." },
+          { status: 400 }
+        );
+      }
+      throw createErr;
+    }
 
     console.log(`[Invitation] Account activated for ${newUser.email} (${newUser.role})`);
 
